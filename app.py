@@ -14,7 +14,11 @@ from dotenv import load_dotenv
 load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = os.getenv("FLASK_SECRET_KEY", "dev-secret-key-change-me")
+# Secure the Flask secret key by using an environment variable or generating a random one
+app.secret_key = os.getenv("FLASK_SECRET_KEY")
+if not app.secret_key:
+    print("[SECURITY] ⚠️  FLASK_SECRET_KEY not set. Using a random key for this session (sessions will not persist across restarts).")
+    app.secret_key = os.urandom(24).hex()
 
 # ---------------------------------------------------------------------------
 # AIDR Client Setup
