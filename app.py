@@ -14,7 +14,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = os.getenv("FLASK_SECRET_KEY", "dev-secret-key-change-me")
+# Use a secure random secret key if FLASK_SECRET_KEY is not set in the environment.
+# This prevents using a hardcoded default that could be exploited.
+app.secret_key = os.getenv("FLASK_SECRET_KEY", os.urandom(24).hex())
 
 # ---------------------------------------------------------------------------
 # AIDR Client Setup
@@ -282,6 +284,28 @@ def index():
     return render_template("index.html")
 
 
+@app.after_request
+def add_security_headers(response):
+    """Add security headers to every response."""
+    # Prevent browsers from performing MIME type sniffing
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    # Prevent the page from being rendered in an iframe to mitigate clickjacking
+    response.headers['X-Frame-Options'] = 'DENY'
+    # Basic Content Security Policy
+    # Allows scripts from self and Google Fonts
+    # Allows styles from self and Google Fonts
+    # Allows fonts from Google Fonts
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' data:; "
+        "connect-src 'self';"
+    )
+    return response
+
+
 # ---------------------------------------------------------------------------
 # Chat Session CRUD
 # ---------------------------------------------------------------------------
@@ -429,10 +453,8 @@ def save_settings():
     if "ollama_url" in data:
         session["ollama_url"] = data["ollama_url"]
 
-    # Clear conversation when settings change
-    sid = session.get("session_id", "")
-    if sid in conversation_store:
-        del conversation_store[sid]
+    # Clear active chat session ID when settings change to force a new context
+    session.pop("active_chat_id", None)
 
     return jsonify({"status": "ok"})
 
@@ -669,4 +691,6 @@ if __name__ == "__main__":
     print("\n🤖 AIDR Chatbot starting...")
     print(f"🛡️  AIDR Protection: {'ENABLED' if aidr_client else 'DISABLED'}")
     print(f"🌐 http://localhost:5000\n")
-    app.run(debug=True, port=5000)
+    # Use FLASK_DEBUG environment variable to control debug mode, defaulting to False for security.
+    debug_mode = os.getenv("FLASK_DEBUG", "False").lower() == "true"
+    app.run(debug=debug_mode, port=5000)
